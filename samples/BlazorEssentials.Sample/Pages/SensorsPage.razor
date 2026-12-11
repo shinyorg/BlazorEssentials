@@ -6,8 +6,9 @@
 <PageTitle>Sensors - BlazorEssentials</PageTitle>
 <h1>Sensors</h1>
 <p class="lead">
-    Readings arrive on phones and tablets; desktop browsers have the APIs but no sensors. On iOS, starting a sensor
-    from the button lets Safari ask for motion permission.
+    Readings arrive on phones and tablets. Desktop browsers often have the APIs but no sensors; where the browser
+    admits it (Chrome, Edge), Supported shows False. On iOS, starting a sensor from the button lets Safari ask for
+    motion permission.
 </p>
 
 <div class="grid">
@@ -64,7 +65,21 @@
         Compass.ReadingChanged += OnCompass;
     }
 
-    void Toggle(ISensor sensor)
+    // The hardware probe settles, and a sensor with no hardware stops itself, just after the browser answers;
+    // re-render shortly afterwards so Supported and the Start/Stop labels catch up.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await RefreshSoon();
+    }
+
+    async Task RefreshSoon()
+    {
+        await Task.Delay(500);
+        StateHasChanged();
+    }
+
+    async Task Toggle(ISensor sensor)
     {
         status = null;
         try
@@ -78,9 +93,10 @@
         {
             status = ex.Message;
         }
+        await RefreshSoon();
     }
 
-    void ToggleCompass()
+    async Task ToggleCompass()
     {
         status = null;
         try
@@ -94,6 +110,7 @@
         {
             status = ex.Message;
         }
+        await RefreshSoon();
     }
 
     static string Label(bool monitoring) => monitoring ? "Stop" : "Start";

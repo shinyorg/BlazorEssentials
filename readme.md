@@ -119,8 +119,9 @@ gone too.
   click handler.
 - Picked files are copied into the WebAssembly in-memory file system, so `FileResult.FullPath` works with `System.IO`.
   They're gone when the page reloads.
-- Desktop browsers expose the motion sensor APIs but never deliver readings. `IsSupported` means the API exists, not
-  that readings will arrive.
+- Desktop browsers often expose the motion sensor APIs with no hardware behind them. Chromium says so with a single
+  empty event, so there `IsSupported` is false and a started sensor stops itself. Where the browser can't tell yet
+  (iOS before the motion permission prompt, desktop Safari), `IsSupported` is true and readings may never arrive.
 
 ## Sample
 
@@ -165,3 +166,4 @@ Changes from the source:
 - `FilePickerFileType` is a plain list of `<input accept>` values (`FilePickerFileType.Pdf`, `new("image/png", ".png")`),
   so the old `WebFilePickerFileTypes` / `WebFilePickerExtensions` workarounds are gone.
 - Unsupported essentials are dropped (see above), and `Location.CalculateDistance` is added.
+- Motion sensors probe for hardware, so `IsSupported` is false on desktop Chromium instead of reporting the bare API.

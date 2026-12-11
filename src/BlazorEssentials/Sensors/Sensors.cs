@@ -20,9 +20,10 @@ public enum SensorSpeed
 }
 
 /// <summary>
-/// A motion sensor. Desktop browsers expose the sensor events but never fire them, so <see cref="IsSupported"/> means
-/// "the API exists", not "readings will arrive". On iOS, <see cref="Start"/> must be called from a user gesture so the
-/// motion permission prompt can appear.
+/// A motion sensor. Desktop browsers often define the sensor APIs with no hardware behind them; where the browser says so
+/// (Chromium does), <see cref="IsSupported"/> is false and a running sensor stops itself. Where it cannot tell yet (iOS
+/// before the permission prompt, desktop Safari), <see cref="IsSupported"/> is true and readings may never arrive.
+/// On iOS, <see cref="Start"/> must be called from a user gesture so the motion permission prompt can appear.
 /// </summary>
 public interface ISensor
 {
@@ -248,7 +249,11 @@ abstract class SensorImplementation(string kind, string supportGlobal) : ISensor
 
 	public bool IsMonitoring { get; private set; }
 
-	public bool IsSupported => JSHost.GlobalThis.HasProperty(supportGlobal);
+	// Before the module loads only the API's presence is known; afterwards its hardware probe also rules out desktop
+	// browsers that define the API without a sensor behind it.
+	public bool IsSupported => EssentialsJs.IsLoaded
+		? EssentialsJs.SensorSupported(kind)
+		: JSHost.GlobalThis.HasProperty(supportGlobal);
 
 	public void Start(SensorSpeed sensorSpeed)
 	{
@@ -274,9 +279,15 @@ abstract class SensorImplementation(string kind, string supportGlobal) : ISensor
 		try
 		{
 			await EssentialsJs.EnsureLoadedAsync();
-			var id = await EssentialsJs.StartSensor(kind, interval, reading => OnReading(
-				reading.GetPropertyAsDouble("x"), reading.GetPropertyAsDouble("y"),
-				reading.GetPropertyAsDouble("z"), reading.GetPropertyAsDouble("w")));
+			var id = await EssentialsJs.StartSensor(kind, interval, reading =>
+			{
+				if (reading.HasProperty("unavailable"))
+					OnUnavailable(generation);
+				else
+					OnReading(
+						reading.GetPropertyAsDouble("x"), reading.GetPropertyAsDouble("y"),
+						reading.GetPropertyAsDouble("z"), reading.GetPropertyAsDouble("w"));
+			});
 
 			// Stop() ran (or a new Start began) while the permission prompt was open.
 			if (generation != _generation)
@@ -294,6 +305,15 @@ abstract class SensorImplementation(string kind, string supportGlobal) : ISensor
 			IsMonitoring = false;
 			Console.Error.WriteLine($"[blazor-essentials] {kind} failed to start: {ex.Message}");
 		}
+	}
+
+	// The browser revealed there is no hardware behind the API, so no readings will ever arrive.
+	void OnUnavailable(int generation)
+	{
+		if (generation != _generation)
+			return;
+		Stop();
+		Console.Error.WriteLine($"[blazor-essentials] {kind}: this device has no {kind} sensor; monitoring stopped.");
 	}
 
 	public void Stop()
