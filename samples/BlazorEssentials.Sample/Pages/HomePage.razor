@@ -1,0 +1,116 @@
+@page "/"
+@implements IDisposable
+
+@* This page uses the static facades: no injection needed. *@
+
+<PageTitle>Device &amp; App - BlazorEssentials</PageTitle>
+<h1>Device &amp; App</h1>
+<p class="lead">Read with the static facades, e.g. <code>DeviceInfo.Model</code>; the events update live.</p>
+
+<div class="grid">
+    <Card Title="Device" Api="DeviceInfo (static)">
+        <Row Label="Model (browser)" Value="DeviceInfo.Model" />
+        <Row Label="Name (OS)" Value="DeviceInfo.Name" />
+        <Row Label="Version" Value="DeviceInfo.VersionString" />
+        <Row Label="Manufacturer" Value="DeviceInfo.Manufacturer" />
+        <Row Label="Idiom" Value="DeviceInfo.Idiom" />
+    </Card>
+
+    <Card Title="App" Api="AppInfo (static)">
+        <Row Label="Package" Value="AppInfo.PackageName" />
+        <Row Label="Name" Value="AppInfo.Name" />
+        <Row Label="Version" Value="AppInfo.VersionString" />
+        <Row Label="Build" Value="AppInfo.BuildString" />
+        <Row Label="Theme" Value="AppInfo.RequestedTheme" />
+        <Row Label="Direction" Value="AppInfo.RequestedLayoutDirection" />
+    </Card>
+
+    <Card Title="Display" Api="DeviceDisplay (static)">
+        <Row Label="Size (px)" Value="@($"{display.Width:0} × {display.Height:0}")" />
+        <Row Label="Density" Value="display.Density" />
+        <Row Label="Orientation" Value="display.Orientation" />
+        <Row Label="Rotation" Value="display.Rotation" />
+        <label class="check"><input type="checkbox" checked="@DeviceDisplay.KeepScreenOn" @onchange="ToggleKeepScreenOn" /> Keep screen on</label>
+    </Card>
+
+    <Card Title="Battery" Api="Battery (static)">
+        <Row Label="Charge" Value="@($"{batteryLevel:P0}")" />
+        <Row Label="State" Value="batteryState" />
+        <Row Label="Power source" Value="batterySource" />
+    </Card>
+
+    <Card Title="Connectivity" Api="Connectivity (static)">
+        <Row Label="Access" Value="networkAccess" />
+        <Row Label="Profiles" Value="@string.Join(", ", profiles)" />
+        <p class="hint">Toggle offline in dev tools to see it change.</p>
+    </Card>
+
+    <Card Title="Version tracking" Api="VersionTracking (static)">
+        <Row Label="First launch ever" Value="VersionTracking.IsFirstLaunchEver" />
+        <Row Label="First for version" Value="VersionTracking.IsFirstLaunchForCurrentVersion" />
+        <Row Label="Current" Value="@($"{VersionTracking.CurrentVersion} ({VersionTracking.CurrentBuild})")" />
+        <Row Label="Previous" Value="@(VersionTracking.PreviousVersion ?? "-")" />
+        <Row Label="History" Value="@string.Join(", ", VersionTracking.VersionHistory)" />
+    </Card>
+</div>
+
+@code {
+    DisplayInfo display;
+    double batteryLevel;
+    BatteryState batteryState;
+    BatteryPowerSource batterySource;
+    NetworkAccess networkAccess;
+    IEnumerable<ConnectionProfile> profiles = [];
+
+    protected override void OnInitialized()
+    {
+        display = DeviceDisplay.MainDisplayInfo;
+        ReadBattery();
+        ReadConnectivity();
+
+        DeviceDisplay.MainDisplayInfoChanged += OnDisplayChanged;
+        Battery.BatteryInfoChanged += OnBatteryChanged;
+        Connectivity.ConnectivityChanged += OnConnectivityChanged;
+    }
+
+    void ReadBattery()
+    {
+        batteryLevel = Battery.ChargeLevel;
+        batteryState = Battery.State;
+        batterySource = Battery.PowerSource;
+    }
+
+    void ReadConnectivity()
+    {
+        networkAccess = Connectivity.NetworkAccess;
+        profiles = Connectivity.ConnectionProfiles;
+    }
+
+    void ToggleKeepScreenOn(ChangeEventArgs e) => DeviceDisplay.KeepScreenOn = e.Value is true;
+
+    void OnDisplayChanged(object? sender, DisplayInfoChangedEventArgs e)
+    {
+        display = e.DisplayInfo;
+        InvokeAsync(StateHasChanged);
+    }
+
+    void OnBatteryChanged(object? sender, BatteryInfoChangedEventArgs e)
+    {
+        ReadBattery();
+        InvokeAsync(StateHasChanged);
+    }
+
+    void OnConnectivityChanged(object? sender, ConnectivityChangedEventArgs e)
+    {
+        networkAccess = e.NetworkAccess;
+        profiles = e.ConnectionProfiles;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        DeviceDisplay.MainDisplayInfoChanged -= OnDisplayChanged;
+        Battery.BatteryInfoChanged -= OnBatteryChanged;
+        Connectivity.ConnectivityChanged -= OnConnectivityChanged;
+    }
+}

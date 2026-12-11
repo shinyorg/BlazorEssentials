@@ -1,0 +1,123 @@
+@page "/location"
+@implements IDisposable
+@inject IGeolocation Geo
+@inject IMap Maps
+
+<PageTitle>Location - BlazorEssentials</PageTitle>
+<h1>Location &amp; Maps</h1>
+<p class="lead">Needs https or localhost; the browser asks for permission on first use.</p>
+
+<div class="grid">
+    <Card Title="Geolocation" Api="IGeolocation (injected)">
+        <Row Label="Supported" Value="Geo.IsEnabled" />
+        <label class="check"><input type="checkbox" @bind="highAccuracy" /> High accuracy</label>
+        <div class="buttons">
+            <button @onclick="GetLocation" disabled="@busy">Get location</button>
+            <button @onclick="ToggleListening">@(Geo.IsListeningForeground ? "Stop listening" : "Listen for changes")</button>
+        </div>
+        @if (location is not null)
+        {
+            <Row Label="Latitude" Value="@location.Latitude.ToString("F6")" />
+            <Row Label="Longitude" Value="@location.Longitude.ToString("F6")" />
+            <Row Label="Accuracy" Value="@(location.Accuracy is { } a ? $"{a:0} m" : "-")" />
+            <Row Label="Altitude" Value="@(location.Altitude is { } alt ? $"{alt:0} m" : "-")" />
+            <Row Label="Speed" Value="@(location.Speed is { } s ? $"{s:0.0} m/s" : "-")" />
+            <Row Label="Time" Value="@location.Timestamp.ToLocalTime().ToString("T")" />
+            <Row Label="Updates" Value="updates" />
+        }
+        <Status Message="@status" IsError="isError" />
+    </Card>
+
+    <Card Title="Map" Api="IMap (injected)">
+        <p class="hint">Opens OpenStreetMap, or Google Maps for directions.</p>
+        <div class="buttons">
+            <button @onclick="OpenMap">Show my location</button>
+            <button @onclick="OpenAddress">Find an address</button>
+            <button @onclick="Directions">Walking directions</button>
+        </div>
+    </Card>
+</div>
+
+@code {
+    Location? location;
+    bool highAccuracy;
+    bool busy;
+    int updates;
+    string? status;
+    bool isError;
+
+    static readonly Location Fallback = new(43.6426, -79.3871); // CN Tower
+
+    protected override void OnInitialized()
+    {
+        Geo.LocationChanged += OnLocationChanged;
+        Geo.ListeningFailed += OnListeningFailed;
+    }
+
+    GeolocationAccuracy Accuracy => highAccuracy ? GeolocationAccuracy.High : GeolocationAccuracy.Medium;
+
+    async Task GetLocation()
+    {
+        busy = true;
+        try
+        {
+            location = await Geo.GetLocationAsync(new GeolocationRequest(Accuracy, TimeSpan.FromSeconds(15)));
+            SetStatus(location is null ? "No position (timed out or unavailable)." : null, location is null);
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    async Task ToggleListening()
+    {
+        try
+        {
+            if (Geo.IsListeningForeground)
+                Geo.StopListeningForeground();
+            else
+                await Geo.StartListeningForegroundAsync(new GeolocationListeningRequest(Accuracy));
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+        }
+    }
+
+    void OnLocationChanged(object? sender, GeolocationLocationChangedEventArgs e)
+    {
+        location = e.Location;
+        updates++;
+        InvokeAsync(StateHasChanged);
+    }
+
+    void OnListeningFailed(object? sender, GeolocationListeningFailedEventArgs e)
+    {
+        SetStatus($"Listening stopped: {e.Error}", true);
+        InvokeAsync(StateHasChanged);
+    }
+
+    Task OpenMap() => Maps.OpenAsync(location ?? Fallback, new MapLaunchOptions { Name = "Here" });
+
+    Task OpenAddress() => Maps.OpenAsync(new Placemark { Thoroughfare = "290 Bremner Blvd", Locality = "Toronto", AdminArea = "ON", CountryName = "Canada" });
+
+    Task Directions() => Maps.OpenAsync(Fallback, new MapLaunchOptions { NavigationMode = NavigationMode.Walking });
+
+    void SetStatus(string? message, bool error)
+    {
+        status = message;
+        isError = error;
+    }
+
+    public void Dispose()
+    {
+        Geo.LocationChanged -= OnLocationChanged;
+        Geo.ListeningFailed -= OnListeningFailed;
+        Geo.StopListeningForeground();
+    }
+}

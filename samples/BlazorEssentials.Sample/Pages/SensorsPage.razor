@@ -1,0 +1,129 @@
+@page "/sensors"
+@implements IDisposable
+
+@* The static facades, so Accelerometer.Start(...) reads like it does in .NET MAUI. *@
+
+<PageTitle>Sensors - BlazorEssentials</PageTitle>
+<h1>Sensors</h1>
+<p class="lead">
+    Readings arrive on phones and tablets; desktop browsers have the APIs but no sensors. On iOS, starting a sensor
+    from the button lets Safari ask for motion permission.
+</p>
+
+<div class="grid">
+    <Card Title="Accelerometer" Api="Accelerometer (static)">
+        <Row Label="Supported" Value="Accelerometer.IsSupported" />
+        <Row Label="Reading (G)" Value="@Format(accel.Acceleration)" />
+        <Row Label="Shakes" Value="shakes" />
+        <button @onclick="() => Toggle(Accelerometer.Default)">@Label(Accelerometer.IsMonitoring)</button>
+    </Card>
+
+    <Card Title="Gyroscope" Api="Gyroscope (static)">
+        <Row Label="Supported" Value="Gyroscope.IsSupported" />
+        <Row Label="Reading (rad/s)" Value="@Format(gyro.AngularVelocity)" />
+        <button @onclick="() => Toggle(Gyroscope.Default)">@Label(Gyroscope.IsMonitoring)</button>
+    </Card>
+
+    <Card Title="Magnetometer" Api="Magnetometer (static)">
+        <Row Label="Supported" Value="Magnetometer.IsSupported" />
+        <Row Label="Reading (µT)" Value="@Format(magnet.MagneticField)" />
+        <button @onclick="() => Toggle(Magnetometer.Default)">@Label(Magnetometer.IsMonitoring)</button>
+    </Card>
+
+    <Card Title="Orientation" Api="OrientationSensor (static)">
+        <Row Label="Supported" Value="OrientationSensor.IsSupported" />
+        <Row Label="Quaternion" Value="@($"{orientation.Orientation.X:F2}, {orientation.Orientation.Y:F2}, {orientation.Orientation.Z:F2}, {orientation.Orientation.W:F2}")" />
+        <button @onclick="() => Toggle(OrientationSensor.Default)">@Label(OrientationSensor.IsMonitoring)</button>
+    </Card>
+
+    <Card Title="Compass" Api="Compass (static)">
+        <Row Label="Supported" Value="Compass.IsSupported" />
+        <Row Label="Heading" Value="@($"{compass.HeadingMagneticNorth:0}°")" />
+        <div class="dial"><div class="needle" style="transform: rotate(@(-compass.HeadingMagneticNorth)deg)"></div></div>
+        <button @onclick="ToggleCompass">@Label(Compass.IsMonitoring)</button>
+    </Card>
+</div>
+<Status Message="@status" IsError="true" />
+
+@code {
+    AccelerometerData accel;
+    GyroscopeData gyro;
+    MagnetometerData magnet;
+    OrientationSensorData orientation;
+    CompassData compass;
+    int shakes;
+    string? status;
+
+    protected override void OnInitialized()
+    {
+        Accelerometer.ReadingChanged += OnAccelerometer;
+        Accelerometer.ShakeDetected += OnShake;
+        Gyroscope.ReadingChanged += OnGyroscope;
+        Magnetometer.ReadingChanged += OnMagnetometer;
+        OrientationSensor.ReadingChanged += OnOrientation;
+        Compass.ReadingChanged += OnCompass;
+    }
+
+    void Toggle(ISensor sensor)
+    {
+        status = null;
+        try
+        {
+            if (sensor.IsMonitoring)
+                sensor.Stop();
+            else
+                sensor.Start(SensorSpeed.UI);
+        }
+        catch (Exception ex)
+        {
+            status = ex.Message;
+        }
+    }
+
+    void ToggleCompass()
+    {
+        status = null;
+        try
+        {
+            if (Compass.IsMonitoring)
+                Compass.Stop();
+            else
+                Compass.Start(SensorSpeed.UI, applyLowPassFilter: true);
+        }
+        catch (Exception ex)
+        {
+            status = ex.Message;
+        }
+    }
+
+    static string Label(bool monitoring) => monitoring ? "Stop" : "Start";
+
+    static string Format(System.Numerics.Vector3 v) => $"{v.X:F2}, {v.Y:F2}, {v.Z:F2}";
+
+    void OnAccelerometer(object? sender, AccelerometerChangedEventArgs e) { accel = e.Reading; InvokeAsync(StateHasChanged); }
+
+    void OnShake(object? sender, EventArgs e) { shakes++; InvokeAsync(StateHasChanged); }
+
+    void OnGyroscope(object? sender, GyroscopeChangedEventArgs e) { gyro = e.Reading; InvokeAsync(StateHasChanged); }
+
+    void OnMagnetometer(object? sender, MagnetometerChangedEventArgs e) { magnet = e.Reading; InvokeAsync(StateHasChanged); }
+
+    void OnOrientation(object? sender, OrientationSensorChangedEventArgs e) { orientation = e.Reading; InvokeAsync(StateHasChanged); }
+
+    void OnCompass(object? sender, CompassChangedEventArgs e) { compass = e.Reading; InvokeAsync(StateHasChanged); }
+
+    public void Dispose()
+    {
+        Accelerometer.ReadingChanged -= OnAccelerometer;
+        Accelerometer.ShakeDetected -= OnShake;
+        Gyroscope.ReadingChanged -= OnGyroscope;
+        Magnetometer.ReadingChanged -= OnMagnetometer;
+        OrientationSensor.ReadingChanged -= OnOrientation;
+        Compass.ReadingChanged -= OnCompass;
+        Accelerometer.Stop();
+        Gyroscope.Stop();
+        Magnetometer.Stop();
+        OrientationSensor.Stop();
+        Compass.Stop();
+    }
+}

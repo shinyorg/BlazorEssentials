@@ -1,0 +1,100 @@
+@page "/storage"
+
+@* This page injects the essentials. *@
+@inject IPreferences Prefs
+@inject IFileSystem Files
+
+<PageTitle>Storage - BlazorEssentials</PageTitle>
+<h1>Storage</h1>
+<p class="lead">Injected with <code>@@inject IPreferences Prefs</code>.</p>
+
+<div class="grid">
+    <Card Title="Preferences" Api="IPreferences (injected)">
+        <p class="hint">Kept in localStorage: reload the page and they're still here.</p>
+        <div class="form">
+            <input placeholder="Key" @bind="key" />
+            <input placeholder="Value" @bind="value" />
+        </div>
+        <div class="buttons">
+            <button @onclick="Save">Set</button>
+            <button @onclick="Load">Get</button>
+            <button @onclick="Remove">Remove</button>
+            <button class="secondary" @onclick="Clear">Clear all</button>
+        </div>
+        <Row Label="Visits (int)" Value="visits" />
+        <Status Message="@prefStatus" />
+    </Card>
+
+    <Card Title="File system" Api="IFileSystem (injected)">
+        <Row Label="App data" Value="Files.AppDataDirectory" />
+        <Row Label="Cache" Value="Files.CacheDirectory" />
+        <p class="hint">Both live in the WebAssembly in-memory file system and are cleared on reload.</p>
+        <div class="buttons">
+            <button @onclick="WriteAndRead">Write &amp; read a file</button>
+            <button @onclick="ReadPackageFile">Read a package file</button>
+        </div>
+        <Status Message="@fileStatus" IsError="fileError" />
+    </Card>
+</div>
+
+@code {
+    string key = "greeting";
+    string value = "Hello from BlazorEssentials";
+    int visits;
+    string? prefStatus;
+    string? fileStatus;
+    bool fileError;
+
+    protected override void OnInitialized()
+    {
+        visits = Prefs.Get("visits", 0) + 1;
+        Prefs.Set("visits", visits);
+    }
+
+    void Save()
+    {
+        Prefs.Set(key, value);
+        prefStatus = $"Set '{key}'.";
+    }
+
+    void Load()
+    {
+        prefStatus = Prefs.ContainsKey(key) ? $"'{key}' = '{Prefs.Get(key, "")}'" : $"'{key}' is not set.";
+    }
+
+    void Remove()
+    {
+        Prefs.Remove(key);
+        prefStatus = $"Removed '{key}'.";
+    }
+
+    void Clear()
+    {
+        Prefs.Clear();
+        prefStatus = "Cleared every preference.";
+    }
+
+    async Task WriteAndRead()
+    {
+        var path = Path.Combine(Files.AppDataDirectory, "note.txt");
+        await File.WriteAllTextAsync(path, $"Written at {DateTime.Now:T}");
+        fileStatus = $"{path}: {await File.ReadAllTextAsync(path)}";
+        fileError = false;
+    }
+
+    async Task ReadPackageFile()
+    {
+        try
+        {
+            await using var stream = await Files.OpenAppPackageFileAsync("sample-data.txt");
+            using var reader = new StreamReader(stream);
+            fileStatus = $"sample-data.txt: {await reader.ReadToEndAsync()}";
+            fileError = false;
+        }
+        catch (Exception ex)
+        {
+            fileStatus = ex.Message;
+            fileError = true;
+        }
+    }
+}

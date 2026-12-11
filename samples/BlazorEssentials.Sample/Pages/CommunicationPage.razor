@@ -1,0 +1,141 @@
+@page "/communication"
+@implements IDisposable
+
+@* "using static" brings a facade's members straight into scope: Announce(...) below is SemanticScreenReader.Announce. *@
+@using static BlazorEssentials.SemanticScreenReader
+
+<PageTitle>Communication - BlazorEssentials</PageTitle>
+<h1>Communication</h1>
+<p class="lead">Static facades throughout, including <code>@@using static BlazorEssentials.SemanticScreenReader</code>.</p>
+
+<div class="grid">
+    <Card Title="Clipboard" Api="Clipboard (static)">
+        <input @bind="clipText" />
+        <div class="buttons">
+            <button @onclick="Copy">Copy</button>
+            <button @onclick="Paste">Paste</button>
+        </div>
+        <Row Label="Has text" Value="Clipboard.HasText" />
+        <Row Label="Changes seen" Value="clipboardChanges" />
+    </Card>
+
+    <Card Title="Share" Api="Share (static)">
+        <p class="hint">Uses the Web Share sheet; falls back to the clipboard (text) or a download (files).</p>
+        <div class="buttons">
+            <button @onclick="ShareText">Share text</button>
+            <button @onclick="ShareFile">Share a file</button>
+        </div>
+    </Card>
+
+    <Card Title="Compose" Api="Email · Sms · PhoneDialer (static)">
+        <div class="buttons">
+            <button @onclick="ComposeEmail">Email</button>
+            <button @onclick="ComposeSms">Text message</button>
+            <button @onclick="Dial">Call</button>
+        </div>
+    </Card>
+
+    <Card Title="Contacts" Api="Contacts (static)">
+        <Row Label="Supported" Value="Contacts.IsSupported" />
+        <button @onclick="PickContact" disabled="@(!Contacts.IsSupported)">Pick a contact</button>
+        @if (contact is not null)
+        {
+            <Row Label="Name" Value="contact.DisplayName" />
+            <Row Label="Phones" Value="@string.Join(", ", contact.Phones)" />
+            <Row Label="Emails" Value="@string.Join(", ", contact.Emails)" />
+        }
+    </Card>
+
+    <Card Title="Browser &amp; launcher" Api="Browser · Launcher (static)">
+        <div class="buttons">
+            <button @onclick="OpenBrowser">Open dotnet.microsoft.com</button>
+            <button @onclick="LaunchFile">Download a file</button>
+        </div>
+    </Card>
+
+    <Card Title="Vibration &amp; haptics" Api="Vibration · HapticFeedback (static)">
+        <Row Label="Supported" Value="Vibration.IsSupported" />
+        <div class="buttons">
+            <button @onclick="Vibrate" disabled="@(!Vibration.IsSupported)">Vibrate</button>
+            <button @onclick="Click" disabled="@(!HapticFeedback.IsSupported)">Haptic click</button>
+        </div>
+    </Card>
+
+    <Card Title="Screen reader" Api="using static SemanticScreenReader">
+        <input @bind="announcement" />
+        <button @onclick="() => Announce(announcement)">Announce</button>
+        <p class="hint">Turn on VoiceOver, Narrator or NVDA to hear it.</p>
+    </Card>
+</div>
+<Status Message="@status" IsError="true" />
+
+@code {
+    string clipText = "Copied with BlazorEssentials";
+    int clipboardChanges;
+    Contact? contact;
+    string announcement = "Saved successfully";
+    string? status;
+
+    protected override void OnInitialized() => Clipboard.ClipboardContentChanged += OnClipboardChanged;
+
+    void OnClipboardChanged(object? sender, EventArgs e)
+    {
+        clipboardChanges++;
+        InvokeAsync(StateHasChanged);
+    }
+
+    Task Copy() => Run(() => Clipboard.SetTextAsync(clipText));
+
+    Task Paste() => Run(async () => clipText = await Clipboard.GetTextAsync() ?? "");
+
+    Task ShareText() => Run(() => Share.RequestAsync(new ShareTextRequest
+    {
+        Title = "BlazorEssentials",
+        Text = "Device APIs for Blazor WebAssembly",
+        Uri = "https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor",
+    }));
+
+    Task ShareFile() => Run(async () =>
+    {
+        var path = await WriteSampleFile();
+        await Share.RequestAsync(new ShareFileRequest("A shared file", new ShareFile(path)));
+    });
+
+    Task ComposeEmail() => Email.ComposeAsync("Hello", "Sent from BlazorEssentials.", "someone@example.com");
+
+    Task ComposeSms() => Sms.ComposeAsync(new SmsMessage("Sent from BlazorEssentials.", "+15555550123"));
+
+    void Dial() => PhoneDialer.Open("+1 555 555 0123");
+
+    Task PickContact() => Run(async () => contact = await Contacts.PickContactAsync() ?? contact);
+
+    Task OpenBrowser() => Run(() => Browser.OpenAsync("https://dotnet.microsoft.com"));
+
+    Task LaunchFile() => Run(async () => await Launcher.OpenAsync(new OpenFileRequest("Sample", new ReadOnlyFile(await WriteSampleFile()))));
+
+    void Vibrate() => Vibration.Vibrate(TimeSpan.FromMilliseconds(300));
+
+    void Click() => HapticFeedback.Perform(HapticFeedbackType.Click);
+
+    static async Task<string> WriteSampleFile()
+    {
+        var path = Path.Combine(FileSystem.CacheDirectory, "blazor-essentials.txt");
+        await File.WriteAllTextAsync(path, $"Made by the BlazorEssentials sample at {DateTime.Now}.");
+        return path;
+    }
+
+    async Task Run(Func<Task> action)
+    {
+        status = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            status = ex.Message;
+        }
+    }
+
+    public void Dispose() => Clipboard.ClipboardContentChanged -= OnClipboardChanged;
+}

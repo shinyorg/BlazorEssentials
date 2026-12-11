@@ -1,0 +1,16 @@
+@inherits LayoutComponentBase
+
+<div class="shell">
+    <nav class="sidebar">
+        <div class="brand">BlazorEssentials</div>
+        <NavLink href="" Match="NavLinkMatch.All">Device &amp; App</NavLink>
+        <NavLink href="storage">Storage</NavLink>
+        <NavLink href="location">Location &amp; Maps</NavLink>
+        <NavLink href="sensors">Sensors</NavLink>
+        <NavLink href="media">Speech &amp; Media</NavLink>
+        <NavLink href="communication">Communication</NavLink>
+    </nav>
+    <main class="content">
+        @Body
+    </main>
+</div>

@@ -1,0 +1,128 @@
+@page "/media"
+@inject ITextToSpeech Speech
+@inject IFilePicker Picker
+@inject IMediaPicker MediaPick
+
+<PageTitle>Speech &amp; Media - BlazorEssentials</PageTitle>
+<h1>Speech &amp; Media</h1>
+
+<div class="grid">
+    <Card Title="Text to speech" Api="ITextToSpeech (injected)">
+        <textarea rows="3" @bind="text"></textarea>
+        <select @bind="voiceId">
+            <option value="">Default voice</option>
+            @foreach (var voice in voices)
+            {
+                <option value="@voice.Id">@voice.Name (@voice.Language@(string.IsNullOrEmpty(voice.Country) ? "" : "-" + voice.Country))</option>
+            }
+        </select>
+        <label class="slider">Rate @rate.ToString("0.0") <input type="range" min="0.5" max="2" step="0.1" @bind="rate" @bind:event="oninput" /></label>
+        <label class="slider">Pitch @pitch.ToString("0.0") <input type="range" min="0" max="2" step="0.1" @bind="pitch" @bind:event="oninput" /></label>
+        <div class="buttons">
+            <button @onclick="Speak" disabled="@(speaking is not null)">Speak</button>
+            <button class="secondary" @onclick="StopSpeaking" disabled="@(speaking is null)">Stop</button>
+        </div>
+    </Card>
+
+    <Card Title="File picker" Api="IFilePicker (injected)">
+        <div class="buttons">
+            <button @onclick="PickAny">Pick a file</button>
+            <button @onclick="PickPdfs">Pick PDFs</button>
+        </div>
+        @foreach (var file in files)
+        {
+            <Row Label="@file.FileName" Value="@($"{file.ContentType}, {new FileInfo(file.FullPath).Length:N0} bytes")" />
+        }
+    </Card>
+
+    <Card Title="Media picker" Api="IMediaPicker (injected)">
+        <Row Label="Capture supported" Value="MediaPick.IsCaptureSupported" />
+        <div class="buttons">
+            <button @onclick="PickPhoto">Pick a photo</button>
+            <button @onclick="CapturePhoto" disabled="@(!MediaPick.IsCaptureSupported)">Take a photo</button>
+        </div>
+        @if (photoUrl is not null)
+        {
+            <img class="preview" src="@photoUrl" alt="The picked photo" />
+        }
+    </Card>
+</div>
+<Status Message="@status" IsError="true" />
+
+@code {
+    string text = "Hello from Blazor Essentials.";
+    string voiceId = "";
+    double rate = 1;
+    double pitch = 1;
+    IEnumerable<Locale> voices = [];
+    CancellationTokenSource? speaking;
+    List<FileResult> files = [];
+    string? photoUrl;
+    string? status;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            voices = (await Speech.GetLocalesAsync()).OrderBy(v => v.Language).ThenBy(v => v.Name).ToList();
+        }
+        catch (Exception ex)
+        {
+            status = ex.Message;
+        }
+    }
+
+    async Task Speak()
+    {
+        speaking = new CancellationTokenSource();
+        try
+        {
+            var options = new SpeechOptions
+            {
+                Rate = (float)rate,
+                Pitch = (float)pitch,
+                Locale = voices.FirstOrDefault(v => v.Id == voiceId),
+            };
+            await Speech.SpeakAsync(text, options, speaking.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            status = ex.Message;
+        }
+        finally
+        {
+            speaking.Dispose();
+            speaking = null;
+        }
+    }
+
+    void StopSpeaking() => speaking?.Cancel();
+
+    async Task PickAny() => files = (await Picker.PickMultipleAsync()).ToList();
+
+    async Task PickPdfs() => files = (await Picker.PickMultipleAsync(new PickOptions { FileTypes = FilePickerFileType.Pdf })).ToList();
+
+    Task PickPhoto() => ShowPhoto(() => MediaPick.PickPhotoAsync());
+
+    Task CapturePhoto() => ShowPhoto(() => MediaPick.CapturePhotoAsync());
+
+    async Task ShowPhoto(Func<Task<FileResult?>> pick)
+    {
+        status = null;
+        try
+        {
+            var photo = await pick();
+            if (photo is null)
+                return;
+            var bytes = await File.ReadAllBytesAsync(photo.FullPath);
+            photoUrl = $"data:{photo.ContentType};base64,{Convert.ToBase64String(bytes)}";
+        }
+        catch (Exception ex)
+        {
+            status = ex.Message;
+        }
+    }
+}

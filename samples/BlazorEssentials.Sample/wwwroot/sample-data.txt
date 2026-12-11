@@ -1,0 +1,1 @@
+This file ships in the app's wwwroot and was read with FileSystem.OpenAppPackageFileAsync.

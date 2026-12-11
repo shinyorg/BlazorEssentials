@@ -1,0 +1,19 @@
+<!-- A Razor class library so wwwroot/blazor-essentials.js ships to apps under _content/BlazorEssentials/. -->
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+    <PropertyGroup>
+        <RootNamespace>BlazorEssentials</RootNamespace>
+        <PackageId>BlazorEssentials</PackageId>
+        <Version>1.0.0-preview.1</Version>
+        <Description>Device and platform APIs for Blazor WebAssembly - preferences, device info, connectivity, clipboard, sharing, geolocation, sensors, text-to-speech, file and media picking and more - over browser Web APIs, with a .NET MAUI Essentials shaped API you can inject or call statically.</Description>
+        <PackageTags>blazor webassembly wasm essentials browser geolocation preferences clipboard sensors</PackageTags>
+        <!-- The [JSImport] source generator emits unsafe code. -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsTrimmable>true</IsTrimmable>
+        <IsAotCompatible>true</IsAotCompatible>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <!-- Browser-only by design; see AssemblyInfo.cs. -->
+        <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+    </PropertyGroup>
+
+</Project>
